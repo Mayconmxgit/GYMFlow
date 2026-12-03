@@ -125,8 +125,14 @@ Para atualizar um banco existente, faça backup e aplique `backend/database/migr
 | `POST /api/checkins`, `GET /api/checkins/meus` | Aluno |
 | `GET /api/checkins`, `GET /api/admin/dashboard` | Administrador |
 | `GET /api/usuarios/me` | Autenticado |
+| `POST /api/treinos/ativar-instrutor` | Público, com convite válido |
+| `POST /api/treinos/instrutores`, `POST /api/treinos/instrutores/renovar` | Administrador |
+| `GET /api/treinos/alunos`, `GET /api/treinos/alunos/:id`, `PUT /api/treinos/alunos/:id` | Administrador ou instrutor |
+| `GET /api/treinos/meu` | Aluno |
 
 Chamadas protegidas usam `Authorization: Bearer <token>`. O JWT expira em duas horas. Históricos e relatórios aceitam `pagina` e `limite` com 20 registros por padrão.
+
+A listagem de alunos aceita `busca` e `pagina`, com até 20 registros por página. As consultas de ficha retornam `null` quando ainda não há ficha.
 
 ## Verificação
 
@@ -138,7 +144,7 @@ npm.cmd --prefix backend test
 npm.cmd --prefix frontend run build
 ```
 
-Para exercitar a integração, aponte o backend para um banco de testes com schema, seed e permissões de leitura e limpeza dos registros temporários. O teste cobre autenticação, autorização, contratação, check-ins concorrentes e auditoria.
+Para exercitar a integração, aponte o backend para um banco de testes com schema, migração `001_fichas.sql`, seed e permissões de leitura e limpeza dos registros temporários. Os testes cobrem autenticação, autorização, contratação, check-ins concorrentes, auditoria, convites de instrutor e fichas de treino.
 
 ```powershell
 $env:GYMFLOW_TESTE_INTEGRACAO = '1'
@@ -148,10 +154,57 @@ Remove-Item Env:GYMFLOW_TESTE_INTEGRACAO
 
 ## Deploy
 
+### VPS com Docker Compose
+
+Execute os comandos na raiz do repositório em um servidor Linux com Docker e o plugin Docker Compose. O Compose publica o Nginx em `127.0.0.1:3187`. A API e o MySQL ficam na rede privada do projeto. Configure um proxy reverso HTTPS para encaminhar o domínio ao Nginx.
+
+1. Crie um `.env` na raiz com `DB_SENHA`, `MYSQL_ROOT_PASSWORD`, `JWT_SEGREDO` e `FRONTEND_ORIGENS`. Para uma instalação nova, use valores diferentes gerados com `openssl rand -hex 32` para cada senha e para o segredo JWT. Informe a origem HTTPS do site em `FRONTEND_ORIGENS`, sem barra final. Em uma instalação existente, preserve o `.env` em uso.
+
+2. Inicie o MySQL e copie sua chave **pública** RSA para o caminho usado pela API.
+
+   ```bash
+   docker compose -f compose.vps.yaml up -d --wait banco
+   docker compose -f compose.vps.yaml cp banco:/var/lib/mysql/public_key.pem deploy/mysql-public.pem
+   chmod 0644 deploy/mysql-public.pem
+   ```
+
+3. Em uma base nova, aplique a migração de fichas e conceda as permissões à API. Em uma base existente, faça backup e aplique a migração apenas se ela ainda estiver pendente.
+
+   ```bash
+   docker compose -f compose.vps.yaml exec -T banco sh -c \
+     'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot gymflow' \
+     < backend/database/migrations/001_fichas.sql
+
+   docker compose -f compose.vps.yaml exec -T banco sh -c \
+     'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot gymflow' <<'SQL'
+   GRANT UPDATE (senha_hash, ativo, convite_hash, convite_expira_em)
+     ON gymflow.usuarios TO 'gymflow'@'%';
+   GRANT SELECT, INSERT, UPDATE ON gymflow.fichas_treino TO 'gymflow'@'%';
+   SQL
+   ```
+
+4. Suba a API e o frontend. Confira o estado dos serviços e a conexão com o banco pela rota de saúde.
+
+   ```bash
+   docker compose -f compose.vps.yaml up -d --build api web
+   docker compose -f compose.vps.yaml ps
+   curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:3187/api/health
+   ```
+
+O volume `dados` armazena o MySQL. Na primeira instalação, o Compose carrega o schema e os planos iniciais. Siga o procedimento de [primeiro acesso](#primeiro-acesso-e-verificação) para criar o administrador.
+
+O arquivo `compose.public.yaml` adiciona uma porta HTTP no IP informado por `GYMFLOW_PUBLIC_IP`. Ele é opcional para teste direto pelo IP. Defina um endereço atribuído ao servidor e inclua os dois arquivos nos comandos de gerenciamento desse ambiente, na ordem `-f compose.vps.yaml -f compose.public.yaml`.
+
+### Provedores gerenciados
+
 1. **MySQL**. Provisione uma instância MySQL 8 com rede privada e backups. Importe `schema.sql` e aplique `001_fichas.sql` como operador com acesso a triggers e procedures. Crie a conta restrita da API. Use TLS verificado quando a conexão atravessar a rede.
 2. **Backend**. No Railway ou Render, selecione `backend/` como diretório raiz, configure `npm ci` e `npm start` e use `/api/health` para verificar a implantação. Defina `NODE_ENV=production`, `HOST=0.0.0.0`, o `PORT` fornecido pela plataforma, as variáveis de banco e JWT e a origem HTTPS do frontend. No Railway, conecte-se ao MySQL pela rede privada do projeto. No Render, use uma instância MySQL compatível e alcançável pelo serviço. Em VPS, supervisione a API com systemd ou Docker e publique-a por um proxy reverso HTTPS. Configure `PROXY_SALTOS` de acordo com a topologia real do ambiente.
 3. **Frontend**. Na Vercel, selecione `frontend/` como diretório raiz, escolha o preset Vite e configure `VITE_API_URL` com o endereço HTTPS da API incluindo `/api`. O arquivo `vercel.json` encaminha rotas da SPA para o HTML inicial.
-4. **Primeiro administrador**. Cadastre a conta administrativa com uma senha forte pela interface e promova o usuário diretamente no banco, com uma conta de provisionamento, usando `UPDATE usuarios SET papel = 'admin' WHERE email = 'email-validado@exemplo.com';`. Saia e entre novamente para emitir um JWT com o perfil atualizado. Reserve o seed para testes.
-5. **Verificação**. Abra o catálogo publicado, confirme a resposta de `/api/health` e valide a sessão dos dois perfis. Se usar várias réplicas da API, dimensione o pool em conjunto e configure a limitação de tentativas em um componente compartilhado entre as réplicas.
 
 [Guia Vite na Vercel](https://vercel.com/docs/frameworks/frontend/vite) · [MySQL no Railway](https://docs.railway.com/databases/mysql)
+
+### Primeiro acesso e verificação
+
+Cadastre a conta administrativa com uma senha forte pela interface e promova o usuário diretamente no banco, com uma conta de provisionamento, usando `UPDATE usuarios SET papel = 'admin' WHERE email = 'email-validado@exemplo.com';`. Saia e entre novamente para emitir um JWT com o perfil atualizado. Reserve o seed para testes.
+
+Abra o catálogo publicado, confirme a resposta de `/api/health` e valide a sessão de administrador, aluno e instrutor. Se usar várias réplicas da API, dimensione o pool em conjunto e configure a limitação de tentativas em um componente compartilhado entre as réplicas.

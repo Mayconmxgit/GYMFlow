@@ -7,7 +7,7 @@ Sistema de gestão de uma academia. O aluno cadastra sua conta, contrata um plan
 
 ```text
 Navegador
-  └─ frontend/  React + Vite + TypeScript
+  └─ frontend/  React + Vite + JavaScript
        └─ HTTPS / JSON com Authorization: Bearer
             └─ backend/  Express
                  ├─ Autenticação JWT e controle por perfil
@@ -32,6 +32,7 @@ Na raiz do repositório, crie um banco exclusivo para o projeto e carregue o sch
 ```powershell
 mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS gymflow CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
 mysql -u root -p gymflow -e "source backend/database/schema.sql"
+mysql -u root -p gymflow -e "source backend/database/migrations/001_fichas.sql"
 mysql -u root -p gymflow -e "source backend/database/seed.sql"
 ```
 
@@ -42,6 +43,9 @@ Com a conta de provisionamento, crie a conta da API. Ajuste o host da conta ao e
 ```sql
 CREATE USER IF NOT EXISTS 'gymflow_app'@'localhost' IDENTIFIED BY 'SUBSTITUA_POR_UMA_SENHA_FORTE';
 GRANT SELECT, INSERT ON gymflow.usuarios TO 'gymflow_app'@'localhost';
+GRANT UPDATE (senha_hash, ativo, convite_hash, convite_expira_em)
+  ON gymflow.usuarios TO 'gymflow_app'@'localhost';
+GRANT SELECT, INSERT, UPDATE ON gymflow.fichas_treino TO 'gymflow_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON gymflow.planos TO 'gymflow_app'@'localhost';
 GRANT SELECT ON gymflow.assinaturas TO 'gymflow_app'@'localhost';
 GRANT SELECT ON gymflow.checkins TO 'gymflow_app'@'localhost';
@@ -100,6 +104,14 @@ Abra [http://localhost:5173](http://localhost:5173). O Vite encaminha `/api` par
 | Administrador | `admin@gymflow.com` | `Admin@123` |
 | Aluno | `aluno@gymflow.com` | `Aluno@123` |
 
+## Fichas de treino
+
+Administradores cadastram instrutores em **Instrutores** e compartilham o link de convite pelo canal da academia. O convite expira em 24 horas e pode ser renovado pelo administrador enquanto a conta estiver pendente. Cada instrutor define a própria senha ao abrir o link.
+
+Administradores e instrutores selecionam um aluno em **Fichas de treino** e montam as divisões, os exercícios, as séries e as repetições. Salvar altera a ficha ativa do aluno. O aluno consulta a ficha em **Meu treino**.
+
+Para atualizar um banco existente, faça backup e aplique `backend/database/migrations/001_fichas.sql` uma vez antes de subir a nova API. Conceda à conta da API as permissões indicadas para `usuarios` e `fichas_treino`, ajustando nome e host da conta. Use HTTPS para acesso público e compartilhamento dos convites.
+
 ## API REST
 
 | Método e rota | Acesso |
@@ -136,7 +148,7 @@ Remove-Item Env:GYMFLOW_TESTE_INTEGRACAO
 
 ## Deploy
 
-1. **MySQL**. Provisione uma instância MySQL 8 com rede privada e backups. Importe `schema.sql` como operador com acesso a triggers e procedures. Crie a conta restrita da API. Use TLS verificado quando a conexão atravessar a rede.
+1. **MySQL**. Provisione uma instância MySQL 8 com rede privada e backups. Importe `schema.sql` e aplique `001_fichas.sql` como operador com acesso a triggers e procedures. Crie a conta restrita da API. Use TLS verificado quando a conexão atravessar a rede.
 2. **Backend**. No Railway ou Render, selecione `backend/` como diretório raiz, configure `npm ci` e `npm start` e use `/api/health` para verificar a implantação. Defina `NODE_ENV=production`, `HOST=0.0.0.0`, o `PORT` fornecido pela plataforma, as variáveis de banco e JWT e a origem HTTPS do frontend. No Railway, conecte-se ao MySQL pela rede privada do projeto. No Render, use uma instância MySQL compatível e alcançável pelo serviço. Em VPS, supervisione a API com systemd ou Docker e publique-a por um proxy reverso HTTPS. Configure `PROXY_SALTOS` de acordo com a topologia real do ambiente.
 3. **Frontend**. Na Vercel, selecione `frontend/` como diretório raiz, escolha o preset Vite e configure `VITE_API_URL` com o endereço HTTPS da API incluindo `/api`. O arquivo `vercel.json` encaminha rotas da SPA para o HTML inicial.
 4. **Primeiro administrador**. Cadastre a conta administrativa com uma senha forte pela interface e promova o usuário diretamente no banco, com uma conta de provisionamento, usando `UPDATE usuarios SET papel = 'admin' WHERE email = 'email-validado@exemplo.com';`. Saia e entre novamente para emitir um JWT com o perfil atualizado. Reserve o seed para testes.

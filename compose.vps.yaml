@@ -1,0 +1,48 @@
+name: gymflow
+services:
+  banco:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: gymflow
+      MYSQL_USER: gymflow
+      MYSQL_PASSWORD: ${DB_SENHA:?}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+    volumes:
+      - dados:/var/lib/mysql
+      - ./backend/database/schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ./deploy/planos.sql:/docker-entrypoint-initdb.d/20-planos.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -ugymflow gymflow -Nse 'SELECT COUNT(*) FROM planos' >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      banco:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      DB_HOST: banco
+      DB_NOME: gymflow
+      DB_USUARIO: gymflow
+      DB_SENHA: ${DB_SENHA:?}
+      DB_CHAVE_PUBLICA: /run/mysql-public.pem
+      JWT_SEGREDO: ${JWT_SEGREDO:?}
+      FRONTEND_ORIGENS: ${FRONTEND_ORIGENS:-http://127.0.0.1:3187}
+      PROXY_SALTOS: 1
+    volumes:
+      - ./deploy/mysql-public.pem:/run/mysql-public.pem:ro
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:3187:80"
+volumes:
+  dados:

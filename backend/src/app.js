@@ -15,6 +15,7 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'PATCH'],
   allowedHeaders: ['Authorization', 'Content-Type'],
 }));
+app.put('/api/treinos/alunos/:id', express.json({ limit: '128kb' }));
 app.use(express.json({ limit: '16kb' }));
 app.use('/api', (_req, res, proximo) => {
   res.set('Cache-Control', 'no-store');

@@ -97,18 +97,38 @@ p { line-height: 1.55; }
   position: relative; overflow: hidden; isolation: isolate;
   background: #1b2219; color: #f9fcf5;
 }
+.foto-academia {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2;
+  object-fit: cover; object-position: center 55%;
+}
 .hero-publico::before {
   content: ""; position: absolute; z-index: -1; inset: 0;
-  background: repeating-linear-gradient(124deg, transparent 0 15px, #b5f65712 15px 17px, transparent 17px 34px),
-    linear-gradient(110deg, #1b2219 32%, #2b4022 76%, #3b5629);
-  mask-image: linear-gradient(90deg, transparent 11%, #000 100%);
+  background: linear-gradient(90deg, #10160ff5, #10160fe0 26%, #10160f75 57%, #10160f16);
 }
-.hero-publico > div { padding-block: clamp(3.4rem, 8vw, 6.5rem); }
-.hero-publico h1 { font-size: clamp(2.65rem, 7.4vw, 5.5rem); line-height: .99; letter-spacing: -.073em; }
+.hero-publico > div { padding-block: clamp(3.6rem, 7vw, 6rem); }
+.hero-publico h1 {
+  font-size: clamp(3.65rem, 7.6vw, 6.8rem); line-height: .94;
+  letter-spacing: -.065em; font-weight: 800;
+}
 .hero-publico em { color: var(--lima); font-style: normal; }
 .hero-publico p { max-width: 29rem; margin-block: 1.15rem 1.4rem; color: #d9e4d0; font-size: 1rem; }
 .secao-catalogo { padding-block: 2.5rem 3.5rem; scroll-margin-top: 1rem; }
 
+.secao-catalogo .plano-card {
+  position: relative; overflow: hidden; padding: clamp(1.35rem, 2.5vw, 2rem);
+  box-shadow: 0 6px 22px #29322109;
+}
+.secao-catalogo .plano-card::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: #b6dc83;
+}
+.secao-catalogo .plano-preco strong { font-size: clamp(1.85rem, 3vw, 2.45rem); }
+.secao-catalogo .plano-acoes a { background: #222b20; color: #f6f9ef; border-color: #222b20; }
+.secao-catalogo .plano-acoes a:hover { background: #354a2b; }
+.secao-catalogo .plano-acoes svg { color: var(--lima); }
+@media (max-width: 580px) {
+  .hero-publico::before { background: linear-gradient(90deg, #10160fea, #10160fa1 70%, #10160f62); }
+  .hero-publico p { max-width: 29ch; }
+}
 .fundo-acesso {
   min-height: calc(100dvh - 71px); display: grid; align-items: start; justify-items: center;
   padding: clamp(2rem, 8vh, 6rem) 1rem 2rem;

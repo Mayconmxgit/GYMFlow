@@ -1,0 +1,7 @@
+services:
+  api:
+    environment:
+      FRONTEND_ORIGENS: "${FRONTEND_ORIGENS:-http://127.0.0.1:3187},http://${GYMFLOW_PUBLIC_IP:?}:3187"
+  web:
+    ports:
+      - "${GYMFLOW_PUBLIC_IP:?}:3187:80"

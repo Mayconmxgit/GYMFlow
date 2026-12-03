@@ -10,6 +10,8 @@ import { authRotas } from './authRotas.js';
 import { checkinsRotas } from './checkinsRotas.js';
 import { planosRotas } from './planosRotas.js';
 
+import { treinosRotas } from './treinosRotas.js';
+
 export const rotas = Router();
 rotas.get('/health', async (_req, res) => {
   try {
@@ -20,6 +22,7 @@ rotas.get('/health', async (_req, res) => {
     throw new ErroHttp(503, 'Banco de dados indisponível.');
   }
 });
+rotas.use('/treinos', treinosRotas);
 rotas.use('/auth', authRotas);
 rotas.use('/planos', planosRotas);
 rotas.use('/assinaturas', assinaturasRotas);
